@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Klavye Dedektifi</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⌨️</text></svg>">
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {}
+      }
+    }
+  </script>
+  
+  <!-- React & ReactDOM -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  
+  <!-- Babel -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel" data-type="module">
+
+
+
+
+
+const { useState, useEffect, useRef, useCallback } = React;
+
+// Türkçe alfabe dizisi
+
+const TR_ALPHABET = "ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ".split('');
+
+
+
+
+// Çocuklar için canlı harf renkleri
+
+const LETTER_COLORS = [
+
+  'bg-red-400', 'bg-blue-400', 'bg-green-400', 'bg-yellow-400',
+
+  'bg-purple-400', 'bg-pink-400', 'bg-orange-400', 'bg-teal-400'
+
+];
+
+
+
+
+function App() {
+
+  const [gameState, setGameState] = useState('start'); // 'start', 'playing', 'gameover'
+
+  const [score, setScore] = useState(0);
+
+  const [lives, setLives] = useState(3);
+
+  const [currentLetter, setCurrentLetter] = useState(null);
+
+  const [fallDuration, setFallDuration] = useState(6); // Saniye cinsinden düşme hızı (başlangıçta yavaş)
+
+
+
+
+  // Harf referansı: Event listener içinde her zaman en güncel harfi okuyabilmek için
+
+  const letterRef = useRef(null);
+
+  const fallDurationRef = useRef(fallDuration);
+
+
+
+
+  // Arka planda uçuşan emojiler için rastgele pozisyonlar
+
+  const backgroundIcons = useRef(
+
+    Array.from({ length: 15 }).map((_, i) => ({
+
+      id: i,
+
+      icon: ['⌨️', '🖱️', '🔍', '✨', '🔤', '🎯', '🌟'][Math.floor(Math.random() * 7)],
+
+      left: Math.floor(Math.random() * 100),
+
+      top: Math.floor(Math.random() * 100),
+
+      delay: Math.random() * 5,
+
+      duration: 3 + Math.random() * 4
+
+    }))
+
+  ).current;
+
+
+
+
+  // Yeni bir harf oluşturur
+
+  const spawnLetter = useCallback(() => {
+
+    const randomChar = TR_ALPHABET[Math.floor(Math.random() * TR_ALPHABET.length)];
+
+    const randomColor = LETTER_COLORS[Math.floor(Math.random() * LETTER_COLORS.length)];
+
+    const randomLeft = 10 + Math.floor(Math.random() * 80); // %10 ile %90 arasında yatay pozisyon
+
+
+
+
+    const newLetter = {
+
+      char: randomChar,
+
+      color: randomColor,
+
+      left: randomLeft,
+
+      id: Date.now() // Animasyonu sıfırlamak için benzersiz ID
+
+    };
+
+
+
+
+    setCurrentLetter(newLetter);
+
+    letterRef.current = newLetter;
+
+  }, []);
+
+
+
+
+  // Oyunu başlatma
+
+  const startGame = () => {
+
+    setScore(0);
+
+    setLives(3);
+
+    setFallDuration(7); // Başlangıçta oldukça yavaş (ilkokul seviyesi)
+
+    fallDurationRef.current = 7;
+
+    setGameState('playing');
+
+    spawnLetter();
+
+  };
+
+
+
+
+  // Klavyeden tuşa basılma olayı
+
+  useEffect(() => {
+
+    const handleKeyDown = (e) => {
+
+      if (gameState !== 'playing' || !letterRef.current) return;
+
+
+
+
+      // Özel tuşları yoksay (Shift, CapsLock vs.)
+
+      if (e.key.length > 1) return;
+
+
+
+
+      // Basılan tuşu ve hedef harfi Türkçe karakter kurallarına göre büyüt
+
+      const pressedKey = e.key.toLocaleUpperCase('tr-TR');
+
+      const targetChar = letterRef.current.char;
+
+
+
+
+      if (pressedKey === targetChar) {
+
+        // Doğru harfe basıldı!
+
+        setScore(prev => prev + 10);
+
+
+
+        // Hızı çok hafif artır (çocukları zorlamamak için min 3 saniye)
+
+        if (fallDurationRef.current > 3) {
+
+          const newDuration = fallDurationRef.current - 0.1;
+
+          setFallDuration(newDuration);
+
+          fallDurationRef.current = newDuration;
+
+        }
+
+
+
+
+        spawnLetter();
+
+      }
+
+    };
+
+
+
+
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => window.removeEventListener('keydown', handleKeyDown);
+
+  }, [gameState, spawnLetter]);
+
+
+
+
+  // Harf yere düştüğünde (Animasyon bittiğinde)
+
+  const handleMiss = (e) => {
+
+    // Sadece düşme animasyonu bittiğinde tetikle
+
+    if (e.animationName !== 'fallAnimation') return;
+
+
+
+
+    setLives(prev => {
+
+      const newLives = prev - 1;
+
+      if (newLives <= 0) {
+
+        setGameState('gameover');
+
+        setCurrentLetter(null);
+
+        letterRef.current = null;
+
+      } else {
+
+        spawnLetter(); // Can varsa yeni harf gönder
+
+      }
+
+      return newLives;
+
+    });
+
+  };
+
+
+
+
+  return (
+
+    <div className="relative w-full h-screen overflow-hidden bg-sky-100 font-sans select-none">
+
+
+
+      {/* Özel Animasyon Stilleri */}
+
+      <style>{`
+
+        @keyframes float {
+
+          0%, 100% { transform: translateY(0px) rotate(0deg); }
+
+          50% { transform: translateY(-20px) rotate(10deg); }
+
+        }
+
+        @keyframes fallAnimation {
+
+          0% { top: -15%; }
+
+          100% { top: 110%; }
+
+        }
+
+        .animate-fall {
+
+          animation: fallAnimation var(--fall-duration) linear forwards;
+
+        }
+
+        .bg-pattern {
+
+          background-image: radial-gradient(#bae6fd 2px, transparent 2px);
+
+          background-size: 30px 30px;
+
+        }
+
+      `}</style>
+
+
+
+
+      {/* Hareketli Arka Plan Süslemeleri */}
+
+      <div className="absolute inset-0 bg-pattern z-0 opacity-50"></div>
+
+      {backgroundIcons.map((item) => (
+
+        <div
+
+          key={item.id}
+
+          className="absolute z-0 text-4xl opacity-40 pointer-events-none"
+
+          style={{
+
+            left: `${item.left}%`,
+
+            top: `${item.top}%`,
+
+            animation: `float ${item.duration}s ease-in-out ${item.delay}s infinite`
+
+          }}
+
+        >
+
+          {item.icon}
+
+        </div>
+
+      ))}
+
+
+
+
+      {/* OYUN DURUMLARI UI */}
+
+      <div className="relative z-10 w-full h-full flex flex-col">
+
+
+
+        {/* Üst Bilgi Çubuğu (Sadece oynarken görünür) */}
+
+        {gameState === 'playing' && (
+
+          <div className="flex justify-between items-center p-6 text-2xl font-bold text-sky-800 bg-white/50 backdrop-blur-sm shadow-sm rounded-b-3xl mx-4">
+
+            <div className="flex items-center gap-2">
+
+              <span className="text-3xl">⭐</span>
+
+              <span>Puan: {score}</span>
+
+            </div>
+
+            <div className="flex items-center gap-2">
+
+              {Array.from({ length: 3 }).map((_, i) => (
+
+                <span key={i} className={`text-4xl transition-all duration-300 ${i < lives ? 'opacity-100 scale-100' : 'opacity-20 scale-75 grayscale'}`}>
+
+                  ❤️
+
+                </span>
+
+              ))}
+
+            </div>
+
+          </div>
+
+        )}
+
+
+
+
+        {/* Ana Oyun Alanı */}
+
+        <div className="flex-1 relative overflow-hidden">
+
+
+
+          {/* Başlangıç Ekranı */}
+
+          {gameState === 'start' && (
+
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+
+              <div className="bg-white/80 backdrop-blur-md p-10 rounded-3xl shadow-2xl text-center border-4 border-sky-300 max-w-xl w-11/12 transform transition-all hover:scale-105">
+
+                <div className="text-6xl mb-4">🔍🕵️‍♂️⌨️</div>
+
+                <h1 className="text-5xl md:text-6xl font-extrabold text-sky-600 mb-6 drop-shadow-sm tracking-wide">
+
+                  Klavye<br/><span className="text-orange-500">Dedektifi</span>
+
+                </h1>
+
+                <p className="text-xl text-slate-600 mb-8 font-medium">
+
+                  Yukarıdan düşen harfleri bul, <br/> klavyede doğru tuşa bas!
+
+                </p>
+
+                <button
+
+                  onClick={startGame}
+
+                  className="bg-green-500 hover:bg-green-600 text-white font-bold text-3xl py-4 px-10 rounded-full shadow-[0_8px_0_rgb(21,128,61)] hover:shadow-[0_4px_0_rgb(21,128,61)] hover:translate-y-1 transition-all active:shadow-none active:translate-y-2"
+
+                >
+
+                  ▶️ Oyuna Başla
+
+                </button>
+
+              </div>
+
+            </div>
+
+          )}
+
+
+
+
+          {/* Oyun İçi - Düşen Harf */}
+
+          {gameState === 'playing' && currentLetter && (
+
+            <div
+
+              key={currentLetter.id} // ID değiştiğinde div yeniden render olur ve animasyon baştan başlar
+
+              className={`absolute flex items-center justify-center w-28 h-28 md:w-32 md:h-32 rounded-3xl shadow-lg border-4 border-white/50 text-white text-7xl md:text-8xl font-black animate-fall ${currentLetter.color}`}
+
+              style={{
+
+                left: `${currentLetter.left}%`,
+
+                transform: 'translateX(-50%)',
+
+                '--fall-duration': `${fallDuration}s` // CSS değişkeni ile hızı ayarlıyoruz
+
+              }}
+
+              onAnimationEnd={handleMiss}
+
+            >
+
+              {currentLetter.char}
+
+            </div>
+
+          )}
+
+
+
+
+          {/* Oyun Bitti Ekranı */}
+
+          {gameState === 'gameover' && (
+
+            <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/10 backdrop-blur-sm">
+
+              <div className="bg-white p-10 rounded-3xl shadow-2xl text-center border-4 border-orange-400 max-w-md w-11/12 animate-bounce">
+
+                <div className="text-6xl mb-4">🏆</div>
+
+                <h2 className="text-4xl font-extrabold text-orange-500 mb-2">Oyun Bitti!</h2>
+
+                <p className="text-2xl text-slate-700 mb-6">
+
+                  Topladığın Puan:<br/>
+
+                  <span className="text-5xl font-black text-sky-500">{score}</span>
+
+                </p>
+
+                <button
+
+                  onClick={startGame}
+
+                  className="bg-sky-500 hover:bg-sky-600 text-white font-bold text-2xl py-3 px-8 rounded-full shadow-[0_6px_0_rgb(2,132,199)] hover:shadow-[0_3px_0_rgb(2,132,199)] hover:translate-y-1 transition-all active:shadow-none active:translate-y-2"
+
+                >
+
+                  🔄 Tekrar Oyna
+
+                </button>
+
+              </div>
+
+            </div>
+
+          )}
+
+
+
+
+        </div>
+
+      </div>
+
+
+
+    </div>
+
+  );
+
+}
+
+
+
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
